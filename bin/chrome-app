@@ -1,0 +1,33 @@
+#!/bin/sh
+# Open a website as a Chrome app window in its OWN Chrome instance (separate profile).
+#
+# Why a separate instance: all Chrome app windows of one profile share a single audio
+# process and show up as "Google Chrome" in pavucontrol. A separate --user-data-dir gets
+# its own audio process, and PULSE_PROP application.id lets PipeWire rename the stream
+# (see pipewire/50-chrome-apps.conf).
+#
+# Usage: chrome-app <slug> <url> [icon-name]
+#   slug  short id, e.g. netflix  -> profile in $XDG_DATA_HOME/chrome-apps/<slug>
+#                                    and audio id chrome-app.<slug>
+#
+# Environment:
+#   CHROME            Chrome binary (default: first of google-chrome-stable, google-chrome)
+#   CHROME_APP_FLAGS  extra flags (default: --disable-gpu, see README "Black video")
+set -eu
+
+[ $# -ge 2 ] || { echo "usage: chrome-app <slug> <url> [icon]" >&2; exit 2; }
+slug="$1"; url="$2"; icon="${3:-google-chrome}"
+
+if [ -z "${CHROME:-}" ]; then
+	for c in google-chrome-stable google-chrome /opt/google/chrome/google-chrome; do
+		if command -v "$c" >/dev/null 2>&1; then CHROME="$c"; break; fi
+	done
+fi
+[ -n "${CHROME:-}" ] || { echo "chrome-app: Google Chrome not found (set CHROME=...)" >&2; exit 1; }
+
+dir="${XDG_DATA_HOME:-$HOME/.local/share}/chrome-apps/$slug"
+export PULSE_PROP="application.id='chrome-app.$slug' application.icon_name='$icon'"
+
+# shellcheck disable=SC2086  # CHROME_APP_FLAGS is intentionally word-split
+exec "$CHROME" --user-data-dir="$dir" --no-first-run --no-default-browser-check \
+	${CHROME_APP_FLAGS---disable-gpu} --app="$url"

@@ -1,0 +1,39 @@
+#!/bin/sh
+# Create a menu entry (.desktop) and a PipeWire audio-name rule for a new chrome-app.
+# Usage: add-app "<Name>" <url> <slug>
+# Afterwards add the app to ~/.config/hypr/streaming/config.lua and restart
+# pipewire-pulse (see README: Chrome may go silent until its audio process restarts).
+set -eu
+
+[ $# -eq 3 ] || { echo 'usage: add-app "<Name>" <url> <slug>' >&2; exit 2; }
+name="$1"; url="$2"; slug="$3"
+
+case "$slug" in *[!a-z0-9]*|"") echo "add-app: slug must be [a-z0-9]+" >&2; exit 2;; esac
+
+host=$(printf '%s\n' "$url" | sed -E 's|^https?://([^/]+).*|\1|')
+path=$(printf '%s\n' "$url" | sed -E 's|^https?://[^/]+||'); [ -n "$path" ] || path=/
+class="chrome-${host}_$(printf '%s' "$path" | tr / _)-Default"
+
+apps_dir="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+mkdir -p "$apps_dir"
+cat > "$apps_dir/chrome-app-$slug.desktop" <<EOD
+[Desktop Entry]
+Version=1.0
+Type=Application
+Terminal=false
+Name=$name
+Exec=$HOME/.local/bin/chrome-app $slug $url chrome-app-$slug
+Icon=chrome-app-$slug
+StartupWMClass=$class
+EOD
+
+conf="${XDG_CONFIG_HOME:-$HOME/.config}/pipewire/pipewire-pulse.conf.d/50-chrome-apps.conf"
+mkdir -p "$(dirname "$conf")"
+[ -f "$conf" ] || printf 'pulse.rules = [\n]\n' > "$conf"
+if ! grep -q "chrome-app.$slug\"" "$conf"; then
+	sed -i "\$i\\    { matches = [ { application.id = \"chrome-app.$slug\" } ]\\n      actions = { update-props = { application.name = \"$name\" } } }" "$conf"
+fi
+
+echo "Created $apps_dir/chrome-app-$slug.desktop (class $class)"
+echo "Audio rule in $conf"
+echo "Add to config.lua:  { slug = \"$slug\", name = \"$name\", url = \"$url\" },"

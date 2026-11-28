@@ -1,0 +1,9 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Terminal=false
+Name=Streaming hub
+Comment=Netflix, Disney+ and Prime Video as tabs in one window
+Exec=hyprctl eval "require('streaming.hub').open()"
+Icon=video-display
+Categories=AudioVideo;
