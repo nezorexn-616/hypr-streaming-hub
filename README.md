@@ -86,7 +86,16 @@ apps = {
 },
 ```
 
-The other options turn off individual behaviours: `detect_player_exit`, `pause_on_tab_switch` and `keep_others_out`.
+| Option | Default | What it does |
+|---|---|---|
+| `monitor` | `nil` | Monitor where the hub opens |
+| `apps` | Netflix, Disney+, Prime Video | Hub apps, in tab order |
+| `sticky_fullscreen` | `true` | Put fullscreen back when the site drops it |
+| `detect_player_exit` | `true` | Let the player's own exit button work |
+| `activity_ms` | `3000` | How recent mouse/keyboard input must be to count as "you were using it" |
+| `guard` | `~/.local/bin/streaming-fs-guard` | "Next episode" detector; `nil` disables it |
+| `pause_on_tab_switch` | `true` | Pause the tab you leave |
+| `keep_others_out` | `true` | Move other windows back out of the hub |
 
 To add another service, run `add-app "Max" https://play.max.com/ max` and add the line it prints to `apps`. Tabs follow the order of the `apps` list.
 

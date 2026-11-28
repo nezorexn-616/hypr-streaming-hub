@@ -68,21 +68,45 @@ El hub solo agrupa ventanas después de que lo hayas abierto. Si abres Netflix s
 
 ## Configuración
 
-Edita `~/.config/hypr/streaming/config.lua`. Cada opción viene explicada en el propio fichero, y los cambios se aplican con `hyprctl reload`.
+Edita `~/.config/hypr/streaming/config.lua`. Cada opción viene explicada en el propio fichero, y los cambios se aplican con `hyprctl reload`:
 
-- Monitor: `monitor = "DP-2"`, o `nil` para usar el que tenga el foco.
-- La lista de apps, que también marca el orden de las pestañas.
-- Para desactivar comportamientos sueltos: `detect_player_exit`, `pause_on_tab_switch` y `keep_others_out`.
+```lua
+monitor = "DP-2",  -- dónde se abre el hub (`hyprctl monitors`); nil = el monitor con el foco
+apps = {
+    { slug = "netflix", name = "Netflix", url = "https://www.netflix.com/" },
+    -- ...
+},
+```
 
-Para añadir otro servicio, ejecuta `add-app "Max" https://play.max.com/ max` y copia en `apps` la línea que te muestra.
+| Opción | Por defecto | Qué hace |
+|---|---|---|
+| `monitor` | `nil` | Monitor donde se abre el hub |
+| `apps` | Netflix, Disney+, Prime Video | Apps del hub, en el orden de las pestañas |
+| `sticky_fullscreen` | `true` | Vuelve a poner la pantalla completa si la web la quita sola |
+| `detect_player_exit` | `true` | Deja que funcione el botón de salir del propio reproductor |
+| `activity_ms` | `3000` | Cuánto tiempo cuenta como «estabas usando el ratón o el teclado» |
+| `guard` | `~/.local/bin/streaming-fs-guard` | Detector de «siguiente capítulo»; `nil` para desactivarlo |
+| `pause_on_tab_switch` | `true` | Pausa la pestaña que dejas al cambiar de pestaña |
+| `keep_others_out` | `true` | Saca del hub las ventanas ajenas que se cuelan en el grupo |
+
+Para añadir otro servicio, ejecuta `add-app "Max" https://play.max.com/ max` y copia en `apps` la línea que te muestra. Crea su entrada de menú y su regla de nombre de audio. Después reinicia `pipewire-pulse` (lee antes la limitación sobre Chrome sin sonido).
 
 ## Cómo funciona
 
-La explicación técnica completa está en el [README en inglés](README.md#how-it-works). En resumen:
-
-- Cada servicio corre en su propia instancia de Chrome (perfil aparte). Por eso tiene su propio nombre de audio, y por eso hay que iniciar sesión una vez en cada app.
-- La salida de pantalla completa cuenta como tuya si hubo ratón o teclado en los últimos 3 segundos. Si no, la web se ha salido sola y se vuelve a poner.
-- Hay una excepción: si pulsas la miniatura de "siguiente capítulo", el vídeo cambia al momento. Entonces `streaming-fs-guard` lo detecta por MPRIS y vuelve a poner la pantalla completa.
+- **`bin/chrome-app`** abre cada servicio como ventana `--app` de Chrome con su **propio `--user-data-dir`**.
+  - Las ventanas de app de un mismo perfil comparten un único proceso de audio, y ese proceso siempre se presenta como "Google Chrome".
+  - Una instancia aparte tiene su propio proceso de audio. Su `application.id` (puesto con `PULSE_PROP`) llega hasta PipeWire, donde `50-chrome-apps.conf` le cambia el nombre.
+  - Por eso cada servicio guarda su propia sesión: hay que iniciar sesión una vez en cada app.
+- **`fullscreen.lua`** escucha el evento `window.fullscreen` de Hyprland.
+  - Al entrar en pantalla completa, la ventana queda «fijada».
+  - Si una ventana fijada sale de pantalla completa sin que hayas hecho nada (ni `toggle()`, ni `Esc`, ni ratón o teclado en los últimos 3 s), se vuelve a poner a los 150 ms.
+  - Si hubo actividad, la salida cuenta como tuya, porque así es como se ve pulsar el botón del reproductor. La excepción es la miniatura de «siguiente capítulo»: si el vídeo cambia en los segundos de alrededor de la salida, `streaming-fs-guard` vuelve a poner la pantalla completa. Para saberlo usa `streaming-meta-watch`, que sigue los metadatos MPRIS con playerctl.
+  - Dentro de un grupo, al cambiar de pestaña la pantalla completa pasa a la nueva. Ese caso se detecta y se deja en paz, para que las pestañas no se peleen por la pantalla completa y la pantalla no parpadee.
+- **`hub.lua`** abre las apps que falten, las lleva a un mismo escritorio del monitor elegido y las junta en un grupo, en el orden de la config.
+  - Pulsar la tecla otra vez mientras Chrome arranca no abre una copia.
+  - Si una app aún se está cerrando, espera a que termine antes de volver a abrirla; si no, Chrome descarta la petición sin decir nada.
+  - Las ventanas que `group.auto_group` mete en el hub se vuelven a sacar.
+- **`bin/streaming-hub-close`** (opcional) es una superficie layer-shell diminuta colocada sobre el extremo derecho de la barra de pestañas, porque esa barra no admite botones. Solo se ve cuando el hub está en el escritorio visible y no está a pantalla completa.
 
 ## Limitaciones conocidas
 

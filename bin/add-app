@@ -10,7 +10,7 @@ name="$1"; url="$2"; slug="$3"
 
 case "$slug" in *[!a-z0-9]*|"") echo "add-app: slug must be [a-z0-9]+" >&2; exit 2;; esac
 
-host=$(printf '%s\n' "$url" | sed -E 's|^https?://([^/]+).*|\1|')
+host=$(printf '%s\n' "$url" | sed -E 's|^https?://([^/]+).*|\1|; s|:[0-9]+$||')
 path=$(printf '%s\n' "$url" | sed -E 's|^https?://[^/]+||'); [ -n "$path" ] || path=/
 class="chrome-${host}_$(printf '%s' "$path" | tr / _)-Default"
 
