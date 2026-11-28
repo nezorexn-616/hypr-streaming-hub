@@ -35,6 +35,9 @@ local function hub_workspace()
 	return ws and ws.id
 end
 
+-- After `hyprctl reload` Lua state is lost: if the group already exists, stay active.
+active = hub_group() ~= nil
+
 local function join(w)
 	local sel = "address:" .. w.address
 	local ws = hub_workspace()

@@ -14,6 +14,11 @@ local pinned = {}    -- address -> true: the user wants this window fullscreen
 local user_exit = {} -- address -> true: the next exit was requested by the user
 local timers = {}    -- keep references so the GC does not collect pending timers
 
+-- After `hyprctl reload` Lua state is lost: re-pin windows that are already fullscreen.
+for _, w in ipairs(hl.get_windows()) do
+	if apps.of(w) and (w.fullscreen or 0) ~= 0 then pinned[w.address] = true end
+end
+
 -- Use this instead of the plain fullscreen dispatcher in your fullscreen binds.
 function M.toggle()
 	local w = hl.get_active_window()
