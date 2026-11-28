@@ -25,7 +25,7 @@ En Arch: `sudo pacman -S playerctl` (más `python-gobject gtk3 gtk-layer-shell` 
 ## Instalación
 
 ```sh
-git clone https://github.com/a26alvarogf/hypr-streaming-hub
+git clone https://github.com/nezorexn-616/hypr-streaming-hub
 cd hypr-streaming-hub
 ./install.sh                  # o bien: ./install.sh --close-button
 ```
