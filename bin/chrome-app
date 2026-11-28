@@ -13,6 +13,9 @@
 # Environment:
 #   CHROME            Chrome binary (default: first of google-chrome-stable, google-chrome)
 #   CHROME_APP_FLAGS  extra flags (default: --disable-gpu, see README "Black video")
+#   CHROME_APP_WAIT   seconds to wait for this profile to finish shutting down first
+#                     (default 0; the hub uses 8). Launching into a Chrome that is still
+#                     closing is silently lost, so no window would appear.
 set -eu
 
 [ $# -ge 2 ] || { echo "usage: chrome-app <slug> <url> [icon]" >&2; exit 2; }
@@ -26,6 +29,12 @@ fi
 [ -n "${CHROME:-}" ] || { echo "chrome-app: Google Chrome not found (set CHROME=...)" >&2; exit 1; }
 
 dir="${XDG_DATA_HOME:-$HOME/.local/share}/chrome-apps/$slug"
+wait_s="${CHROME_APP_WAIT:-0}"
+i=0
+while [ "$i" -lt $((wait_s * 3)) ] && pgrep -u "$(id -u)" -f -- "--user-data-dir=$dir( |\$)" >/dev/null; do
+	sleep 0.3; i=$((i + 1))
+done
+
 export PULSE_PROP="application.id='chrome-app.$slug' application.icon_name='$icon'"
 
 # shellcheck disable=SC2086  # CHROME_APP_FLAGS is intentionally word-split

@@ -1,0 +1,153 @@
+#!/usr/bin/env python3
+"""Optional close button (✕) on the tab bar of the streaming hub.
+
+Hyprland's group tab bar cannot hold buttons, so this is a tiny layer-shell surface
+placed over its right end. It is shown only while the hub is on the visible workspace
+of its monitor and not fullscreen. Click → require('streaming.hub').close_hub().
+
+Needs python-gobject, GTK 3 and gtk-layer-shell. Runs as streaming-hub-close.service.
+"""
+import json
+import os
+import subprocess
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+gi.require_version("GtkLayerShell", "0.1")
+from gi.repository import Gdk, GLib, Gtk, GtkLayerShell  # noqa: E402
+
+MARGIN_RIGHT = 4
+POLL_MS = 600
+PROFILE_MARK = "/chrome-apps/"  # every hub app runs with --user-data-dir=.../chrome-apps/<slug>
+
+CSS = b"""
+window { background: transparent; }
+button {
+    min-width: 22px; min-height: 20px; padding: 0 6px; margin: 0;
+    border: none; border-radius: 6px; box-shadow: none;
+    background: rgba(0, 0, 0, 0.35); color: rgba(255, 255, 255, 0.85);
+    font-size: 12px; font-weight: bold;
+}
+button:hover { background: #e50914; color: #ffffff; }
+"""
+
+
+def hypr(*args):
+    try:
+        out = subprocess.run(["hyprctl", "-j", *args], capture_output=True, text=True, timeout=2).stdout
+        return json.loads(out)
+    except Exception:
+        return None
+
+
+def bar_height():
+    opt = hypr("getoption", "group:groupbar:height")
+    try:
+        return int(opt["int"])
+    except Exception:
+        return 22
+
+
+_is_app = {}  # pid -> bool
+
+
+def is_hub_app(pid):
+    if pid not in _is_app:
+        try:
+            with open(f"/proc/{pid}/cmdline", "rb") as f:
+                _is_app[pid] = PROFILE_MARK.encode() in f.read()
+        except OSError:
+            return False
+    return _is_app[pid]
+
+
+def hub_state():
+    """(monitor, right edge x, top y, visible) of the hub, or None if there is no hub."""
+    clients = hypr("clients")
+    monitors = hypr("monitors")
+    if not clients or not monitors:
+        return None
+    hub = [c for c in clients if c.get("grouped") and is_hub_app(c.get("pid", -1))]
+    if not hub:
+        return None
+    c = hub[0]
+    mon = next((m for m in monitors if m["id"] == c["monitor"]), None)
+    if not mon:
+        return None
+    visible = mon["activeWorkspace"]["id"] == c["workspace"]["id"] and not c["fullscreen"]
+    # Real right edge of the window (the hub may be floating, not full width).
+    return mon, c["at"][0] - mon["x"] + c["size"][0], c["at"][1] - mon["y"], visible
+
+
+class CloseButton(Gtk.Window):
+    def __init__(self):
+        super().__init__()
+        GtkLayerShell.init_for_window(self)
+        GtkLayerShell.set_namespace(self, "streaming-hub-close")
+        GtkLayerShell.set_layer(self, GtkLayerShell.Layer.OVERLAY)
+        GtkLayerShell.set_exclusive_zone(self, -1)  # margins count from the monitor edge
+        GtkLayerShell.set_keyboard_mode(self, GtkLayerShell.KeyboardMode.NONE)
+        GtkLayerShell.set_anchor(self, GtkLayerShell.Edge.TOP, True)
+        GtkLayerShell.set_anchor(self, GtkLayerShell.Edge.LEFT, True)
+
+        css = Gtk.CssProvider()
+        css.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css,
+                                                 Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        button = Gtk.Button(label="✕")
+        button.set_tooltip_text("Close the streaming hub")
+        button.connect("clicked", self.close_hub)
+        self.add(button)
+        self.bar = bar_height()
+        self.monitor = None
+        self.shown = False
+        GLib.timeout_add(POLL_MS, self.update)
+        self.update()
+
+    def close_hub(self, _button):
+        subprocess.Popen(["hyprctl", "eval", "require('streaming.hub').close_hub()"],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.hide()
+        self.shown = False
+
+    @staticmethod
+    def gdk_monitor(mon):
+        display = Gdk.Display.get_default()
+        for i in range(display.get_n_monitors()):
+            g = display.get_monitor(i).get_geometry()
+            if g.x == mon["x"] and g.y == mon["y"]:
+                return display.get_monitor(i)
+        return None
+
+    def update(self):
+        state = hub_state()
+        if not state or not state[3]:
+            if self.shown:
+                self.hide()
+                self.shown = False
+            return True
+        mon, right, top, _ = state
+        # The tab bar sits right above the window; the button goes on its right end.
+        GtkLayerShell.set_margin(self, GtkLayerShell.Edge.TOP, max(0, top - self.bar - 4))
+        width = self.get_allocated_width() if self.shown else 0
+        if width <= 1:
+            width = self.get_preferred_width()[1] or 34
+        GtkLayerShell.set_margin(self, GtkLayerShell.Edge.LEFT, max(0, right - width - MARGIN_RIGHT))
+        if self.monitor != mon["name"]:
+            gm = self.gdk_monitor(mon)
+            if gm:
+                GtkLayerShell.set_monitor(self, gm)
+                self.monitor = mon["name"]
+        if not self.shown:
+            self.show_all()
+            self.shown = True
+        return True
+
+
+if __name__ == "__main__":
+    if not os.environ.get("WAYLAND_DISPLAY"):
+        raise SystemExit("streaming-hub-close: needs a Wayland session")
+    CloseButton()
+    Gtk.main()

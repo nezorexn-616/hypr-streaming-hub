@@ -1,0 +1,20 @@
+#!/bin/sh
+# streaming-fs-guard <window address> <pid>
+# Started by fullscreen.lua when a pinned window left fullscreen while you were using the
+# mouse or keyboard. If that window's video changes between 5 s before and 10 s after the
+# exit (you clicked "next episode"), fullscreen is put back.
+set -u
+[ $# -eq 2 ] || { echo "usage: streaming-fs-guard <address> <pid>" >&2; exit 2; }
+addr="$1"; pid="$2"
+case "$addr" in *[!0-9a-fA-Fx]*) exit 2 ;; esac
+
+f="${XDG_RUNTIME_DIR:-/tmp}/streaming-meta/chromium.instance$pid"
+start=$(date +%s.%N)
+i=0
+while [ $i -lt 40 ]; do
+	if [ -f "$f" ] && awk -v t="$(cat "$f")" -v s="$start" 'BEGIN { exit !(t > s - 5) }'; then
+		hyprctl eval "require('streaming.fullscreen').reopen('$addr')" >/dev/null
+		exit 0
+	fi
+	sleep 0.25; i=$((i + 1))
+done

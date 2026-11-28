@@ -1,0 +1,13 @@
+[Unit]
+Description=Close button on the tab bar of the streaming hub (hypr-streaming-hub)
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=%h/.local/bin/streaming-hub-close
+Environment=GDK_BACKEND=wayland
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=graphical-session.target

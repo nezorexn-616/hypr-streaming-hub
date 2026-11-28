@@ -1,0 +1,26 @@
+#!/bin/sh
+# Record when the video (MPRIS trackid / length) of each Chrome player changes.
+# Writes the time (epoch, with decimals) to $XDG_RUNTIME_DIR/streaming-meta/<player>.
+# streaming-fs-guard reads it to tell an episode change from a real fullscreen exit.
+# Runs as the user service streaming-meta-watch.service. Needs playerctl.
+set -u
+dir="${XDG_RUNTIME_DIR:-/tmp}/streaming-meta"
+mkdir -p "$dir"
+
+# Remember what the existing players are showing, without marking a change.
+for pl in $(playerctl -l 2>/dev/null); do
+	case "$pl" in chromium.instance*) ;; *) continue ;; esac
+	playerctl -p "$pl" metadata --format '{{mpris:trackid}}|{{mpris:length}}' > "$dir/$pl.sig" 2>/dev/null
+done
+
+# {{playerInstance}} already includes the "chromium." prefix.
+playerctl -a --follow metadata --format '{{playerInstance}}|{{mpris:trackid}}|{{mpris:length}}' 2>/dev/null |
+while IFS='|' read -r player track len; do
+	case "$player" in chromium.instance*) ;; *) continue ;; esac
+	sig="$track|$len"
+	f="$dir/$player"
+	if [ ! -f "$f.sig" ]; then printf '%s\n' "$sig" > "$f.sig"; continue; fi # first sight: remember only
+	[ "$(cat "$f.sig")" = "$sig" ] && continue
+	printf '%s\n' "$sig" > "$f.sig"
+	date +%s.%N > "$f"
+done
